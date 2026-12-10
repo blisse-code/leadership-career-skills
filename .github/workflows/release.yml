@@ -31,6 +31,24 @@ jobs:
       - name: Validate and build
         if: steps.check.outputs.exists == 'false'
         run: python scripts/validate.py && python scripts/build.py
+      - name: Release notes from CHANGELOG.md
+        if: steps.check.outputs.exists == 'false'
+        env:
+          V: ${{ steps.v.outputs.version }}
+        run: |
+          # The "## <version>" section (heading may be followed by a space and a date), then the install notes.
+          awk -v v="$V" 'function hit(s){return index($0,s)==1 && (length($0)==length(s) || substr($0,length(s)+1,1)==" ")}
+            hit("## " v) || hit("## v" v) {p=1; next} /^## /{p=0} p' CHANGELOG.md > notes.md
+          [ -s notes.md ] || { echo "::error::CHANGELOG.md has no '## $V' section"; exit 1; }
+          cat >> notes.md <<'EOF'
+
+          Install files:
+          - `claude/*.skill`: Claude app (Customize > Skills > upload) or unzip into `~/.claude/skills/`
+          - `*-chatgpt.zip`: ChatGPT Skills (Business/Enterprise/Edu)
+          - `custom-gpts-fallback.zip`: Custom GPT instructions + knowledge (ChatGPT Plus/Pro)
+          - `leadership-career-skills-all.zip`: everything
+          Claude Code users can skip downloads: `claude plugin marketplace add blisse-code/leadership-career-skills`
+          EOF
       - name: Publish release
         if: steps.check.outputs.exists == 'false'
         uses: softprops/action-gh-release@v2
@@ -38,14 +56,7 @@ jobs:
           tag_name: v${{ steps.v.outputs.version }}
           name: v${{ steps.v.outputs.version }} Leadership Career Skills
           target_commitish: ${{ github.sha }}
-          generate_release_notes: true
-          body: |
-            Install files:
-            - `claude/*.skill`: Claude app (Customize > Skills > upload) or unzip into `~/.claude/skills/`
-            - `*-chatgpt.zip`: ChatGPT Skills (Business/Enterprise/Edu)
-            - `custom-gpts-fallback.zip`: Custom GPT instructions + knowledge (ChatGPT Plus/Pro)
-            - `leadership-career-skills-all.zip`: everything
-            Claude Code users can skip downloads: `claude plugin marketplace add blisse-code/leadership-career-skills`
+          body_path: notes.md
           files: |
             dist/claude/*.skill
             dist/chatgpt/*.zip
